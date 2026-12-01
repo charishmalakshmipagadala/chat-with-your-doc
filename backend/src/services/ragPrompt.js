@@ -1,4 +1,4 @@
-// Building the RAG prompt: the rules for Claude, the excerpts + question, and
+// Building the RAG prompt: the rules for the AI model, the excerpts + question, and
 // the list of sources. Plain functions with no database or network access,
 // so they are easy to test.
 
@@ -23,7 +23,7 @@ Rules:
  * @param {{ overview?: boolean }} options
  *   overview: true when no chunk matched the question closely, and `chunks`
  *   is a spread from across the document instead (for broad questions like
- *   "What is this about?"). The header tells Claude so.
+ *   "What is this about?"). The header tells the model so.
  */
 export function buildRagUserMessage(documentName, chunks, question, { overview = false } = {}) {
   const excerpts =
@@ -81,7 +81,7 @@ export function spreadIndices(total, count) {
 
 /**
  * Combine chunk lists without duplicates (the same chunk keeps its best
- * score), in document order so Claude reads them in the order they appear.
+ * score), in document order so the model reads them in the order they appear.
  */
 export function mergeChunks(...lists) {
   const byIndex = new Map()

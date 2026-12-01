@@ -18,7 +18,7 @@ test('the prompt contains each excerpt with its page, then the question', () => 
   assert.ok(msg.trimEnd().endsWith('Question: What changed?'), 'question must come last')
 })
 
-test('with no matching chunks, the prompt says so (so Claude can answer "not found")', () => {
+test('with no matching chunks, the prompt says so (so the model can answer "not found")', () => {
   const msg = buildRagUserMessage('report.pdf', [], 'Capital of France?')
   assert.match(msg, /No part of the document matched/)
   assert.doesNotMatch(msg, /<excerpt/)

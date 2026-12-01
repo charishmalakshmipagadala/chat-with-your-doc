@@ -1,7 +1,7 @@
 // Starter questions for a document ("What is this document about?" ...),
 // shown as clickable chips on an empty document chat.
 //
-// Generated once by Claude and saved in documents.suggested_questions, so
+// Generated once by the AI model and saved in documents.suggested_questions, so
 // opening the same document again costs nothing.
 import { pool } from '../db/pool.js'
 import { config } from '../config.js'
@@ -32,7 +32,7 @@ export async function getSuggestedQuestions(document) {
   try {
     questions = cleanUp(await suggestQuestions(buildPrompt(document.filename, sample)))
   } catch (err) {
-    // Starter questions are a nice extra: if Claude fails, show none
+    // Starter questions are a nice extra: if the AI model fails, show none
     // rather than an error.
     console.error('Could not generate suggested questions:', err.message)
     return []
@@ -70,7 +70,7 @@ function cleanUp(questions) {
 }
 
 // Fake mode: simple questions built from the document's own text, so the
-// feature can be seen working without calling Claude.
+// feature can be seen working without calling an AI model.
 function fakeQuestions(sample) {
   const pages = [...new Set(sample.map((c) => c.pageNumber))]
   const longest = sample.reduce((a, b) => (b.text.length > a.text.length ? b : a))

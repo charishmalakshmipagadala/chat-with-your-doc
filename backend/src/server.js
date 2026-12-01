@@ -108,7 +108,7 @@ const server = http.createServer(async (req, res) => {
     await route.handler(req, res, route.params, url)
   } catch (err) {
     // Only OUR HttpErrors are meant for the user. Anything else — a bug, a
-    // database error, an error from the Claude SDK (which also has a .status!)
+    // database error, an error from the Groq or Claude SDK (which also has a .status!)
     // — may contain internal details, so the user just gets a generic 500.
     const expected = err instanceof HttpError
     const status = expected ? err.status : 500

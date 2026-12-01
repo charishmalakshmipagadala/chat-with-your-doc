@@ -95,7 +95,7 @@ export async function getDocument(req, res, params) {
 }
 
 // Search one document by meaning — the same retrieval that powers chat, but
-// the matching passages are returned directly instead of going to Claude.
+// the matching passages are returned directly instead of going to the AI model.
 // Free and instant: only the local embedding model and the database are used.
 export async function searchDocument(req, res, params, url) {
   assertUuid(params.id, 'Document')

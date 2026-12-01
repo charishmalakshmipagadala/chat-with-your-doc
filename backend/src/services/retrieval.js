@@ -1,12 +1,12 @@
 // Retrieval: given a question, find the chunks of a document that are most
 // likely to contain the answer — the "R" in RAG (Retrieval-Augmented
-// Generation). The prompt that hands them to Claude is built in ragPrompt.js.
+// Generation). The prompt that hands them to the AI model is built in ragPrompt.js.
 import pgvector from 'pgvector'
 import { pool } from '../db/pool.js'
 import { embedText } from './embeddings.js'
 import { spreadIndices } from './ragPrompt.js'
 
-export const DEFAULT_TOP_K = 5 // how many chunks to give Claude
+export const DEFAULT_TOP_K = 5 // how many chunks to give the model
 // Chunks scoring below this are treated as "not related". Measured on our test
 // PDF: real matches scored 0.39–0.64, unrelated chunks 0.13 or less.
 export const MIN_SCORE = 0.25
@@ -47,7 +47,7 @@ export async function findRelevantChunks(
  *
  * Used when a question doesn't closely match any single chunk — typically
  * broad questions like "What is this document about?" or "Summarize it" —
- * and to give Claude an overview when writing starter questions.
+ * and to give the model an overview when writing starter questions.
  *
  * @returns {Promise<{ pageNumber: number, chunkIndex: number, text: string, score: number }[]>}
  *   score is 0: these were not chosen by similarity.

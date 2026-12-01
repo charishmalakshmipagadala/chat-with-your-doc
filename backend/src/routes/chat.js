@@ -1,4 +1,4 @@
-// POST /api/chat — saves your message, streams Claude's reply over SSE, then
+// POST /api/chat — saves your message, streams the AI reply over SSE, then
 // saves the reply too. If the chat is linked to a document, the reply is based
 // on the most relevant parts of that document (RAG), with page citations.
 //
@@ -17,7 +17,7 @@ import {
 } from '../services/ragPrompt.js'
 
 const MAX_CONTENT_LENGTH = 20_000 // characters in one message
-const MAX_HISTORY_MESSAGES = 40 // how many recent messages Claude sees (normal chats)
+const MAX_HISTORY_MESSAGES = 40 // how many recent messages the model sees (normal chats)
 // Document chats: the new question + the last 6 messages. The excerpts already
 // carry the facts, so a short history keeps the prompt small and focused.
 const MAX_HISTORY_MESSAGES_RAG = 7
@@ -78,7 +78,7 @@ async function saveUserMessage(conversationId, content) {
   })
 }
 
-// The most recent messages, oldest first — what Claude needs to see.
+// The most recent messages, oldest first — what the model needs to see.
 async function loadHistory(conversationId, limit) {
   const { rows } = await pool.query(
     `SELECT role, content FROM (
@@ -90,7 +90,7 @@ async function loadHistory(conversationId, limit) {
      ORDER BY id`,
     [conversationId, limit],
   )
-  // Cutting the history can leave an assistant message first, but Claude
+  // Cutting the history can leave an assistant message first, but the model
   // expects the conversation to start with the user.
   while (rows.length > 0 && rows[0].role !== 'user') rows.shift()
   return rows
@@ -109,7 +109,7 @@ async function saveAssistantMessage(conversationId, content, sources) {
 }
 
 /**
- * Build what we send to Claude. For a document chat, the last message (the
+ * Build what we send to the AI model. For a document chat, the last message (the
  * new question) is replaced by "excerpts + question", and the RAG rules are
  * used as the system prompt.
  */
@@ -126,7 +126,7 @@ async function buildPrompt(conversation, content) {
   //  - a broad question ("What is this about?") that matches no single chunk
   //  - a real match that scores low, e.g. dense resume text (tested: "Where
   //    did I study?" ranked the education chunk FIRST, but at only 0.155)
-  // So give Claude the closest chunks anyway, plus a spread of the whole
+  // So give the model the closest chunks anyway, plus a spread of the whole
   // document, and say they're general context. The system prompt still makes
   // it answer "couldn't find it" if none of them contain the answer.
   const overview = chunks.length === 0
@@ -159,7 +159,7 @@ export async function chatHandler(req, res) {
   await saveUserMessage(conversationId, content)
   const { messages, system, sources } = await buildPrompt(conversation, content)
 
-  // If the browser goes away (tab closed, Stop pressed), cancel the Claude request.
+  // If the browser goes away (tab closed, Stop pressed), cancel the AI request.
   // 'close' also fires after a normal finish, so only abort if we hadn't finished.
   const controller = new AbortController()
   res.on('close', () => {
