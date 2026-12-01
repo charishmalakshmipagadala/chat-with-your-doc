@@ -177,10 +177,15 @@ export async function chatHandler(req, res) {
   } catch (err) {
     if (!controller.signal.aborted) {
       // Log just the message (it already includes the status code).
-      console.error('Claude stream failed:', err.message)
+      console.error('AI stream failed:', err.message)
       // Headers are already sent, so we can't change the status code.
-      // Instead, send the error as one more event.
-      sendEvent(res, { error: 'The AI service failed to respond. Please try again.' })
+      // Instead, send the error as one more event. 429 = rate limit, which is
+      // easy to hit on a free tier (Groq: ~8,000 tokens per minute).
+      const message =
+        err.status === 429
+          ? 'The AI service is busy (usage limit reached). Please wait a minute and try again.'
+          : 'The AI service failed to respond. Please try again.'
+      sendEvent(res, { error: message })
     }
   }
 

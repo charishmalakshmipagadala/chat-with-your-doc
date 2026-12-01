@@ -12,16 +12,35 @@ function required(name) {
   return value
 }
 
-// FAKE_LLM=true → stream a made-up reply instead of calling Claude.
-// Free, works offline, and needs no API key or credit.
-const fakeLlm = process.env.FAKE_LLM === 'true'
+// ---- Which AI writes the answers ----------------------------------------------
+//   LLM_PROVIDER=groq    Groq (has a free tier)
+//   LLM_PROVIDER=claude  Anthropic Claude (paid)
+//   LLM_PROVIDER=fake    no AI: fake streamed replies (free, offline, no key)
+// Older setting, still supported: FAKE_LLM=true means "fake", otherwise "claude".
+const PROVIDERS = ['groq', 'claude', 'fake']
 
-// A common mistake: pasting only part of the key, or the wrong value. Anthropic
-// keys start with "sk-ant-". Warn early instead of failing on the first chat.
-const key = process.env.ANTHROPIC_API_KEY?.trim()
-if (!fakeLlm && key && !key.startsWith('sk-ant-')) {
-  console.warn('⚠️  ANTHROPIC_API_KEY does not look like an Anthropic key (should start with "sk-ant-").')
+function chooseProvider() {
+  const chosen = process.env.LLM_PROVIDER?.trim().toLowerCase()
+  if (!chosen) return process.env.FAKE_LLM === 'true' ? 'fake' : 'claude'
+  if (!PROVIDERS.includes(chosen)) {
+    console.error(`\n❌ LLM_PROVIDER must be one of: ${PROVIDERS.join(', ')} (got "${chosen}").\n`)
+    process.exit(1)
+  }
+  return chosen
 }
+
+const llmProvider = chooseProvider()
+
+// A common mistake: pasting only part of a key, or the wrong one. Warn early
+// instead of failing on the first chat.
+function warnIfKeyLooksWrong(name, prefix) {
+  const key = process.env[name]?.trim()
+  if (key && !key.startsWith(prefix)) {
+    console.warn(`⚠️  ${name} does not look right (it should start with "${prefix}").`)
+  }
+}
+if (llmProvider === 'claude') warnIfKeyLooksWrong('ANTHROPIC_API_KEY', 'sk-ant-')
+if (llmProvider === 'groq') warnIfKeyLooksWrong('GROQ_API_KEY', 'gsk_')
 
 export const config = {
   port: Number(process.env.PORT) || 3001,
@@ -30,8 +49,14 @@ export const config = {
   // Downloaded AI model files for embeddings (git-ignored).
   modelCacheDir: fileURLToPath(new URL('../.cache/models/', import.meta.url)),
   databaseUrl: required('DATABASE_URL'),
-  fakeLlm,
-  // The key is only required when we really call Claude.
-  anthropicApiKey: fakeLlm ? process.env.ANTHROPIC_API_KEY : required('ANTHROPIC_API_KEY'),
-  model: process.env.CLAUDE_MODEL || 'claude-sonnet-5-5',
+
+  llmProvider,
+  fakeLlm: llmProvider === 'fake',
+
+  // Each key is only required when that provider is chosen.
+  anthropicApiKey: llmProvider === 'claude' ? required('ANTHROPIC_API_KEY') : null,
+  claudeModel: process.env.CLAUDE_MODEL || 'claude-sonnet-5-5',
+
+  groqApiKey: llmProvider === 'groq' ? required('GROQ_API_KEY') : null,
+  groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
 }

@@ -21,7 +21,9 @@ const PAGES = [
 ]
 
 const skip = !process.env.DATABASE_URL && 'DATABASE_URL not set (start the database and use npm test)'
-process.env.FAKE_LLM ??= 'true' // these tests never call Claude, so no API key is needed
+// These tests never call an AI model, so force fake mode: then no API key is
+// needed, whatever LLM_PROVIDER says in .env.
+process.env.LLM_PROVIDER = 'fake'
 
 let db, retrieval, ingest, tempDir
 const documentId = randomUUID()

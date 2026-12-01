@@ -32,6 +32,12 @@ function Sources({ sources }) {
   )
 }
 
+// Some models write citations with other brackets, like 【p. 1】. Show them all
+// the same way: [p. 1].
+function normalizeCitations(text) {
+  return text.replace(/【\s*(p\.\s*\d+[^】]*)】/g, '[$1]')
+}
+
 // One message. User messages are a bubble on the right;
 // assistant messages sit on the left and are rendered as Markdown.
 function MessageBubble({ message }) {
@@ -51,7 +57,11 @@ function MessageBubble({ message }) {
   return (
     <div className="flex justify-start">
       <div className="markdown max-w-[85%] text-gray-100">
-        {waitingForFirstWord ? <TypingDots /> : <ReactMarkdown>{content}</ReactMarkdown>}
+        {waitingForFirstWord ? (
+          <TypingDots />
+        ) : (
+          <ReactMarkdown>{normalizeCitations(content)}</ReactMarkdown>
+        )}
 
         {/* A blinking block cursor while words are still arriving */}
         {streaming && content && <span className="ml-0.5 animate-pulse">▍</span>}

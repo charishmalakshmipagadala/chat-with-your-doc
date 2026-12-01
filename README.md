@@ -14,14 +14,14 @@ The backend is written in **plain Node.js with no web framework** (no Express). 
 ## ✨ Features
 
 - **Upload PDFs** (📎). They are processed in the background: text per page → chunks → embeddings, with a live *Processing… / Ready* badge.
-- **Chat about a document (RAG).** The most relevant passages are found and sent to Claude with strict rules: answer only from them, cite pages like `[p. 3]`, and say so when the answer isn't there.
+- **Chat about a document (RAG).** The most relevant passages are found and sent to the AI model with strict rules: answer only from them, cite pages like `[p. 3]`, and say so when the answer isn't there.
 - **Citations** under each answer (`📄 p. 3`). Hover one to see the excerpt that was used.
 - **🔍 Search tab:** semantic search in about 10 ms. It finds "revenue grew" when you type *"did the company make more money?"*.
 - **Suggested starter questions**, generated once per document and then cached.
 - **Streaming replies**, word by word over Server-Sent Events, with a **Stop** button that cancels the AI request on the server too.
 - **Chat history** saved in PostgreSQL, so it survives a page refresh.
 - **Light, dark and system themes**, a phone layout, and keyboard focus styles.
-- **Fake mode** (`FAKE_LLM=true`): run everything without an API key. Document chats then show the exact prompt Claude would receive.
+- **Choose the AI with one setting:** **Groq** (free tier, `openai/gpt-oss-120b`), **Claude** (paid), or **fake mode**, which needs no API key and shows the exact prompt the AI would receive.
 
 ## 🧱 Tech stack
 
@@ -30,7 +30,7 @@ The backend is written in **plain Node.js with no web framework** (no Express). 
 | Frontend | React 19, Vite, Tailwind CSS 4, react-markdown |
 | Backend | Node.js 22.9+ (`node:http`, ES modules), **no framework** |
 | Database | PostgreSQL 16 + **pgvector** (in Docker), `pg` driver with plain SQL |
-| AI answers | Claude (`@anthropic-ai/sdk`), streamed |
+| AI answers | **Groq** (`groq-sdk`, free tier) or **Claude** (`@anthropic-ai/sdk`), streamed. Switch with `LLM_PROVIDER` |
 | Embeddings | `Xenova/all-MiniLM-L6-v2` via Transformers.js. It runs **locally**, for free (384 dimensions) |
 | PDF text | `unpdf` (Mozilla PDF.js) |
 | Tests | Node's built-in test runner (`node --test`) |
@@ -44,7 +44,7 @@ flowchart LR
   B["Browser<br/>React + Vite"] -- "/api/* (JSON, SSE, uploads)" --> S["Node server<br/>node:http, no framework"]
   S -- "SQL + vector search" --> DB[("PostgreSQL<br/>+ pgvector")]
   S -- "embed text (local)" --> E["MiniLM model<br/>Transformers.js"]
-  S -- "stream answers" --> C["Claude API"]
+  S -- "stream answers" --> C["Groq or Claude API"]
   S -- "save PDFs" --> F["uploads/ folder"]
 ```
 
@@ -59,16 +59,16 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  Q[Question] --> E[Embed question] --> R["pgvector: closest chunks<br/>ORDER BY embedding &lt;=&gt; q"] --> P["Prompt: rules +<br/>&lt;excerpt page=N&gt; blocks + question"] --> C[Claude] --> A["Streamed answer<br/>+ page citations"]
+  Q[Question] --> E[Embed question] --> R["pgvector: closest chunks<br/>ORDER BY embedding &lt;=&gt; q"] --> P["Prompt: rules +<br/>&lt;excerpt page=N&gt; blocks + question"] --> C["LLM (Groq / Claude)"] --> A["Streamed answer<br/>+ page citations"]
 ```
 
-When no chunk scores above the cutoff (broad questions like *"What is this about?"*, or dense text that scores low), Claude gets the closest chunks **plus an evenly spaced sample of the whole document** as general context.
+When no chunk scores above the cutoff (broad questions like *"What is this about?"*, or dense text that scores low), the model gets the closest chunks **plus an evenly spaced sample of the whole document** as general context.
 
 ---
 
 ## 🚀 Getting started
 
-**You need:** Node.js 22.9+, Docker, and optionally an [Anthropic API key](https://console.anthropic.com). Without a key, use fake mode.
+**You need:** Node.js 22.9+, Docker, and one of: a free [Groq API key](https://console.groq.com) (recommended), an [Anthropic API key](https://console.anthropic.com), or nothing at all (fake mode).
 
 ```bash
 git clone https://github.com/charishmalakshmipagadala/chat-with-your-doc.git
@@ -79,7 +79,7 @@ docker compose up -d
 
 # 2. Backend
 cd backend
-cp .env.example .env        # then edit .env: add your key, or set FAKE_LLM=true
+cp .env.example .env        # then edit .env: add your GROQ_API_KEY (or set LLM_PROVIDER=fake)
 npm install
 npm run migrate             # creates the tables (safe to run again)
 npm run dev                 # http://localhost:3001
@@ -97,8 +97,10 @@ The first upload downloads the embedding model (about 90 MB, once). It is cached
 | Variable | Meaning |
 |---|---|
 | `DATABASE_URL` | Postgres connection string (the default matches `docker-compose.yml`) |
-| `ANTHROPIC_API_KEY` | Your Claude API key. Not needed when `FAKE_LLM=true` |
-| `FAKE_LLM` | `true`: fake streamed replies, with no Claude calls and no cost |
+| `LLM_PROVIDER` | `groq` (free tier), `claude` (paid), or `fake` (no AI, no key, no cost) |
+| `GROQ_API_KEY` | Your Groq key (`gsk_...`). Needed when `LLM_PROVIDER=groq` |
+| `GROQ_MODEL` | Optional. Default `openai/gpt-oss-120b` |
+| `ANTHROPIC_API_KEY` | Your Claude key. Needed when `LLM_PROVIDER=claude` |
 | `CLAUDE_MODEL` | Optional. Default `claude-sonnet-5-5` |
 | `PORT` | Backend port. Default `3001` |
 

@@ -166,11 +166,12 @@ try {
 
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`)
-  console.log(
-    config.fakeLlm
-      ? '🧪 FAKE_LLM=true: replies are fake (no Claude calls, no cost)'
-      : `🤖 Using Claude model ${config.model}`,
-  )
+  const aiMessages = {
+    fake: '🧪 LLM_PROVIDER=fake: replies are fake (no AI calls, no cost)',
+    groq: `⚡ Using Groq model ${config.groqModel}`,
+    claude: `🤖 Using Claude model ${config.claudeModel}`,
+  }
+  console.log(aiMessages[config.llmProvider])
   warmUpEmbeddings() // load the embedding model in the background
   resumePendingIngests().catch((err) => console.error('Could not resume processing:', err.message))
 })
