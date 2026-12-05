@@ -23,3 +23,6 @@ uploads/
 # OS / editor
 .DS_Store
 .vscode/
+
+# Private notes (e.g. CHAT_LOG.local.md)
+*.local.md
