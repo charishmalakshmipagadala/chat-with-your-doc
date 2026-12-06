@@ -4,8 +4,10 @@
 //
 // Request body:  { "conversationId": "<uuid>", "content": "What is SSE?" }
 // Response:      data: {"text":"Hel"}\n\n  ...  data: {"sources":[...]}\n\n  data: [DONE]\n\n
+import { Router } from 'express'
 import { pool, withTransaction } from '../db/pool.js'
-import { readJson, HttpError, assertUuid, stripNul } from '../lib/http.js'
+import { HttpError, assertUuid, stripNul } from '../lib/http.js'
+import { methodNotAllowed } from '../middleware/errors.js'
 import { startSSE, sendEvent, endSSE } from '../lib/sse.js'
 import { streamReply } from '../services/llm.js'
 import { findRelevantChunks, sampleDocumentChunks, MIN_SCORE } from '../services/retrieval.js'
@@ -144,8 +146,8 @@ async function buildPrompt(conversation, content) {
   return { messages: history, system: RAG_SYSTEM_PROMPT, sources: toSources(chunks) }
 }
 
-export async function chatHandler(req, res) {
-  const { conversationId, content } = validateBody(await readJson(req))
+async function chatHandler(req, res) {
+  const { conversationId, content } = validateBody(req.body ?? {}) // parsed by express.json()
 
   const conversation = await loadConversation(conversationId) // 404 if missing
   if (conversation.documentId && conversation.documentStatus !== 'ready') {
@@ -204,3 +206,7 @@ export async function chatHandler(req, res) {
 
   if (!res.writableEnded) endSSE(res)
 }
+
+// Mounted at /api/chat (see app.js).
+export const chatRouter = Router()
+chatRouter.route('/').post(chatHandler).all(methodNotAllowed)

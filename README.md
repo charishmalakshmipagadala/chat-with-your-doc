@@ -2,7 +2,7 @@
 
 Upload a PDF, then **ask questions about it** in a ChatGPT-style chat. Answers are based only on your document and **cite the pages** they came from. You can also **search the document by meaning**, which uses no AI calls and costs nothing.
 
-The backend is written in **plain Node.js with no web framework** (no Express). The router, JSON body parsing, CORS, file uploads, streaming and error handling are all built by hand on top of `node:http`.
+The backend uses **Express 5**. It was first written in **plain Node.js with no framework**, with a hand-made router, body parsing, uploads and error handling, to learn how HTTP works. It was then migrated to Express, and black-box API tests proved the behaviour stayed the same (see [From plain Node.js to Express](#-from-plain-nodejs-to-express)).
 
 <!-- Screenshots: add images to docs/screenshots/ and uncomment these lines.
 ![Chatting about a document, with page citations](docs/screenshots/chat.png)
@@ -28,7 +28,7 @@ The backend is written in **plain Node.js with no web framework** (no Express). 
 | Part | Technology |
 |---|---|
 | Frontend | React 19, Vite, Tailwind CSS 4, react-markdown |
-| Backend | Node.js 22.9+ (`node:http`, ES modules), **no framework** |
+| Backend | Node.js 22.9+, **Express 5**, multer (uploads), cors. ES modules |
 | Database | PostgreSQL 16 + **pgvector** (in Docker), `pg` driver with plain SQL |
 | AI answers | **Groq** (`groq-sdk`, free tier) or **Claude** (`@anthropic-ai/sdk`), streamed. Switch with `LLM_PROVIDER` |
 | Embeddings | `Xenova/all-MiniLM-L6-v2` via Transformers.js. It runs **locally**, for free (384 dimensions) |
@@ -41,7 +41,7 @@ The backend is written in **plain Node.js with no web framework** (no Express). 
 
 ```mermaid
 flowchart LR
-  B["Browser<br/>React + Vite"] -- "/api/* (JSON, SSE, uploads)" --> S["Node server<br/>node:http, no framework"]
+  B["Browser<br/>React + Vite"] -- "/api/* (JSON, SSE, uploads)" --> S["Node server<br/>Express 5"]
   S -- "SQL + vector search" --> DB[("PostgreSQL<br/>+ pgvector")]
   S -- "embed text (local)" --> E["MiniLM model<br/>Transformers.js"]
   S -- "stream answers" --> C["Groq or Claude API"]
@@ -108,10 +108,10 @@ The first upload downloads the embedding model (about 90 MB, once). It is cached
 
 ```bash
 cd backend
-npm test          # 33 tests: router, chunking, RAG prompt, and the full retrieval pipeline
+npm test          # 42 tests: API (black-box), chunking, RAG prompt, and the full retrieval pipeline
 ```
 
-The retrieval tests run the real pipeline (PDF → chunks → embeddings → Postgres → search) on a generated 4-topic PDF, and check that each question finds the right page. Without a database they are **skipped**, not failed.
+The **API tests** start the real server and use only HTTP, like the browser does: status codes, error messages, uploads, SSE streaming, CORS and request ids. The retrieval tests run the real pipeline (PDF → chunks → embeddings → Postgres → search) on a generated 4-topic PDF, and check that each question finds the right page. Without a database, both are **skipped**, not failed. All tests run in fake AI mode, so they cost nothing.
 
 ---
 
@@ -135,20 +135,27 @@ Errors are JSON: `{ "error": "…" }` with `400`, `404`, `405` (+ `Allow`), `409
 
 ---
 
-## 🤔 Why no Express?
+## 🔁 From plain Node.js to Express
 
-Frameworks are great, but they hide how HTTP actually works. Building the pieces by hand was the point:
+The backend was **first built without any framework**, on top of `node:http`, to learn what a framework does for you. Then it was **migrated to Express 5** to replace that custom code with well-tested, widely used building blocks.
 
-| Express gives you | Built here in |
-|---|---|
-| Routing with `:params` | [`lib/router.js`](backend/src/lib/router.js) turns `/api/x/:id` into a regex with named groups. It also answers `405` for wrong methods |
-| `express.json()` | [`lib/http.js`](backend/src/lib/http.js) `readJson`: collects the streamed body with `for await`, with a 1 MB limit |
-| `multer` (uploads) | [`lib/upload.js`](backend/src/lib/upload.js) wraps `req` in a web `Request` and uses the built-in `formData()`. The 20 MB limit is enforced while the bytes stream in |
-| `cors()` | `setCors()` plus `OPTIONS` preflight handling |
-| Error middleware | One `try/catch` in [`server.js`](backend/src/server.js). Only `HttpError`s reach users |
-| Streaming responses | [`lib/sse.js`](backend/src/lib/sse.js): Server-Sent Events by hand |
+| Concern | Hand-written version (removed) | Express version now |
+|---|---|---|
+| Routing with `:params` | a regex router (`lib/router.js`) | `express.Router()` in [`routes/`](backend/src/routes/) |
+| 405 + `Allow` header | `router.allowedMethods()` | `.all(methodNotAllowed)` at the end of each route chain |
+| JSON bodies (1 MB limit) | `readJson` with `for await` | `express.json({ limit: '1mb' })` |
+| File uploads (20 MB, counted while streaming) | the web `Request.formData()` | **multer**, set to decode file names as UTF-8 ([`middleware/upload.js`](backend/src/middleware/upload.js)) |
+| CORS + preflight | `setCors()` + manual `OPTIONS` | `cors()` |
+| Errors | one `try/catch` in `server.js` | error middleware ([`middleware/errors.js`](backend/src/middleware/errors.js)). Express 5 passes errors from async handlers to it automatically |
+| Request ids + logging | inside `server.js` | [`middleware/requestLog.js`](backend/src/middleware/requestLog.js) |
+| Server-Sent Events | [`lib/sse.js`](backend/src/lib/sse.js) | **unchanged**: still written by hand |
 
-The whole server is about 1,600 lines of readable JavaScript, and every request can be traced from `http.createServer` to the database.
+**How the migration was checked:** [`tests/api.test.js`](backend/tests/api.test.js) starts the real server and talks to it only over HTTP, so it doesn't care how the server is written. It ran against **both** versions:
+
+- **Express version:** all 17 tests pass.
+- **Hand-written version:** 16 of 17. The failure turned out to be a **real bug in the old code**. When `readJson` rejected a body over 1 MB, it jumped out of its `for await` loop, which destroyed the connection while the 413 reply was still being sent. The *next* request on that connection then hung and failed. `express.json()` handles this correctly, so the migration fixed it.
+
+The app is built in [`app.js`](backend/src/app.js) (middleware and routes) and started in [`server.js`](backend/src/server.js) (database check, listen, clean shutdown).
 
 ---
 
@@ -171,6 +178,7 @@ Testing on purpose, including with real documents, found real problems:
 - **Broad questions found nothing.** *"What is this document about?"* matches no single chunk. Fixed with a whole-document sample as context.
 - **Error details could leak.** The error handler trusted any `err.status`, and SDK errors have one too. Now only our own `HttpError` is shown to users.
 - **NUL characters crashed saves.** Postgres text can't store `\u0000`, and some PDFs contain it. It is now stripped from all text.
+- **A too-large request could break the next one.** The hand-written JSON reader destroyed the connection when it rejected a body over 1 MB. Found by the API tests during the Express migration, and gone with `express.json()`.
 - **Message order could shuffle.** Rows saved in one transaction share the same `now()` timestamp. Fixed with an auto-incrementing id.
 - **Low contrast.** The hint text measured 4.2:1 (WCAG asks for 4.5:1). Fixed, and both themes were measured.
 
@@ -187,13 +195,15 @@ chat-with-your-doc/
 ├── docker-compose.yml          # PostgreSQL 16 + pgvector
 ├── backend/
 │   ├── src/
-│   │   ├── server.js           # http.createServer → CORS → router → error handler
+│   │   ├── app.js              # Express app: middleware + routes
+│   │   ├── server.js           # starts it: database check, listen, clean shutdown
 │   │   ├── config.js           # settings from .env, checked at startup
-│   │   ├── lib/                # router, http helpers, SSE, uploads (what Express would give)
+│   │   ├── middleware/         # request log, uploads (multer), 404 / 405 / error handling
+│   │   ├── lib/                # HttpError and small helpers, Server-Sent Events
 │   │   ├── db/                 # pool, schema.sql, migrate.js
-│   │   ├── routes/             # chat, conversations, documents
+│   │   ├── routes/             # express.Router()s: chat, conversations, documents
 │   │   └── services/           # llm, parser, embeddings, ingest, retrieval, ragPrompt, suggestions
-│   └── tests/                  # node --test (unit + integration)
+│   └── tests/                  # node --test: API (black-box), unit, integration
 └── frontend/
     └── src/
         ├── api/client.js       # every backend call + SSE stream reader

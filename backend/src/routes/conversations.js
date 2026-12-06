@@ -1,11 +1,14 @@
 // Endpoints for chats (conversations) and their messages.
+// Mounted at /api/conversations (see app.js), so paths here are relative:
 //
 //   POST   /api/conversations                create a chat (optionally about a document)
 //   GET    /api/conversations                list chats, most recent first
 //   GET    /api/conversations/:id/messages   one chat + all its messages
 //   DELETE /api/conversations/:id            delete a chat (and its messages)
+import { Router } from 'express'
 import { pool } from '../db/pool.js'
-import { readJson, sendJson, HttpError, assertUuid, stripNul } from '../lib/http.js'
+import { HttpError, assertUuid, stripNul } from '../lib/http.js'
+import { methodNotAllowed } from '../middleware/errors.js'
 
 const MAX_TITLE_LENGTH = 100
 
@@ -23,8 +26,8 @@ async function findConversation(id) {
   return rows[0] ?? null
 }
 
-export async function createConversation(req, res) {
-  const body = await readJson(req)
+async function createConversation(req, res) {
+  const body = req.body ?? {} // parsed by express.json() in app.js
 
   let title = 'New chat'
   if (body.title !== undefined) {
@@ -47,18 +50,18 @@ export async function createConversation(req, res) {
     `INSERT INTO conversations (title, document_id) VALUES ($1, $2) RETURNING id`,
     [title, documentId],
   )
-  sendJson(res, 201, await findConversation(rows[0].id)) // 201 Created
+  res.status(201).json(await findConversation(rows[0].id)) // 201 Created
 }
 
-export async function listConversations(req, res) {
+async function listConversations(req, res) {
   const { rows } = await pool.query(`${SELECT_CONVERSATIONS} ORDER BY c.updated_at DESC LIMIT 100`)
-  sendJson(res, 200, rows)
+  res.json(rows)
 }
 
-export async function getConversationMessages(req, res, params) {
-  assertUuid(params.id, 'Conversation')
+async function getConversationMessages(req, res) {
+  assertUuid(req.params.id, 'Conversation')
 
-  const conversation = await findConversation(params.id)
+  const conversation = await findConversation(req.params.id)
   if (!conversation) throw new HttpError(404, 'Conversation not found')
 
   // ORDER BY id: ids count up, so this is the exact order messages were saved.
@@ -66,19 +69,29 @@ export async function getConversationMessages(req, res, params) {
     `SELECT id, role, content, sources, created_at AS "createdAt"
        FROM messages WHERE conversation_id = $1
       ORDER BY id`,
-    [params.id],
+    [req.params.id],
   )
-  sendJson(res, 200, { conversation, messages })
+  res.json({ conversation, messages })
 }
 
-export async function deleteConversation(req, res, params) {
-  assertUuid(params.id, 'Conversation')
+async function deleteConversation(req, res) {
+  assertUuid(req.params.id, 'Conversation')
 
   // rowCount = how many rows were deleted (0 means there was no such chat).
   // Its messages are removed automatically (ON DELETE CASCADE).
-  const { rowCount } = await pool.query(`DELETE FROM conversations WHERE id = $1`, [params.id])
+  const { rowCount } = await pool.query(`DELETE FROM conversations WHERE id = $1`, [req.params.id])
   if (rowCount === 0) throw new HttpError(404, 'Conversation not found')
 
-  res.writeHead(204) // 204 No Content: success, nothing to send back
-  res.end()
+  res.status(204).end() // 204 No Content: success, nothing to send back
 }
+
+// In Express 5, an error thrown inside an async handler is passed to the
+// error middleware automatically — no try/catch needed in each route.
+export const conversationsRouter = Router()
+conversationsRouter
+  .route('/')
+  .get(listConversations)
+  .post(createConversation)
+  .all(methodNotAllowed)
+conversationsRouter.route('/:id').delete(deleteConversation).all(methodNotAllowed)
+conversationsRouter.route('/:id/messages').get(getConversationMessages).all(methodNotAllowed)
